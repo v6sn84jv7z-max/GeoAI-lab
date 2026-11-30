@@ -1,0 +1,156 @@
+<!doctype html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="theme-color" content="#0b1115">
+<title>GeoAI Lab — Интерактивный помощник геодезиста</title>
+<style>
+:root{--bg:#0b1115;--panel:#111b21;--panel2:#16232a;--line:#263941;--muted:#8da1a7;--text:#e8f0ed;--mint:#8ce0bd;--cyan:#77c9d3;--amber:#e6bd79;--danger:#f08f82;--radius:17px}
+*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:15px/1.5 Inter,ui-sans-serif,system-ui,-apple-system,Segoe UI,sans-serif;min-height:100vh}
+body:before{content:"";position:fixed;inset:0;pointer-events:none;opacity:.12;background-image:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='440' height='320' viewBox='0 0 440 320'%3E%3Cg fill='none' stroke='%238ce0bd' stroke-width='1'%3E%3Cpath d='M-20 45C55 5 80 90 145 53s104-45 151-4 93 32 164-6M-30 75c80-42 102 53 175 18S247 34 299 73s94 25 160-9M-30 110c89-39 111 57 190 21s104-57 163-14 84 22 138-10M-20 155c68-32 119 45 186 20s104-61 165-21 78 25 132-4M-20 205c74-31 122 35 191 15s103-58 166-20 75 18 130-6M-20 260c70-27 119 37 192 11s112-49 170-14 80 18 132-8'/%3E%3C/g%3E%3C/svg%3E");background-size:440px 320px;z-index:-1}
+header{max-width:1200px;margin:auto;padding:28px 24px 18px;display:flex;align-items:center;justify-content:space-between;gap:18px}
+.brand{display:flex;align-items:center;gap:13px}.logo{width:44px;height:44px;border:1px solid #45625e;border-radius:13px;display:grid;place-items:center;color:var(--mint);background:#12211f;font-size:22px}
+h1{font-size:20px;margin:0;letter-spacing:-.5px} .sub{color:var(--muted);font-size:12px;letter-spacing:1.5px;text-transform:uppercase}
+.status{font-size:12px;color:var(--mint);border:1px solid #315448;padding:7px 11px;border-radius:30px;background:#102019}
+main{max-width:1200px;margin:auto;padding:0 24px 50px}
+.hero{padding:28px 0 25px;border-bottom:1px solid var(--line);display:flex;justify-content:space-between;gap:25px;align-items:end}
+.eyebrow{color:var(--mint);font-size:11px;letter-spacing:2px;text-transform:uppercase;font-weight:700}
+.hero h2{font-size:clamp(27px,4vw,43px);line-height:1.1;letter-spacing:-1.6px;margin:9px 0 10px;max-width:700px}
+.hero p{margin:0;color:var(--muted);max-width:650px}
+.hero-mark{font:12px/1.8 ui-monospace,monospace;color:#75918e;text-align:right;white-space:nowrap}
+.tabs{display:flex;gap:7px;overflow:auto;padding:18px 0 14px;border-bottom:1px solid var(--line)}
+.tab{border:1px solid transparent;background:transparent;color:var(--muted);padding:10px 14px;border-radius:10px;white-space:nowrap;cursor:pointer;font:inherit}
+.tab.active{background:#172a2b;color:var(--mint);border-color:#31514b}
+.workspace{padding-top:22px}.view{display:none}.view.active{display:block}
+.section-head{display:flex;align-items:start;justify-content:space-between;gap:15px;margin-bottom:18px}
+.section-head h3{margin:0;font-size:20px}.section-head p{margin:4px 0 0;color:var(--muted);font-size:13px}
+.grid{display:grid;grid-template-columns:1fr 1fr;gap:16px}.card{background:linear-gradient(145deg,rgba(20,32,39,.97),rgba(15,25,31,.97));border:1px solid var(--line);border-radius:var(--radius);padding:20px;min-width:0}
+.card h4{margin:0 0 16px;font-size:14px;color:#c8d8d3;letter-spacing:.3px}
+.fields{display:grid;grid-template-columns:1fr 1fr;gap:13px}.field{display:flex;flex-direction:column;gap:6px}.field.full{grid-column:1/-1}
+label{font-size:12px;color:var(--muted)}
+input,select,textarea{width:100%;background:#0c151a;border:1px solid #2a4149;border-radius:9px;padding:11px 12px;color:var(--text);font:inherit;outline:none}
+input:focus,select:focus,textarea:focus{border-color:var(--mint);box-shadow:0 0 0 3px #8ce0bd16}
+input::placeholder,textarea::placeholder{color:#53666c}
+.actions{display:flex;flex-wrap:wrap;gap:9px;margin-top:17px}
+button{cursor:pointer;font:inherit}.primary{border:0;border-radius:9px;padding:11px 16px;background:var(--mint);color:#10221c;font-weight:750}.secondary{border:1px solid #355058;border-radius:9px;padding:10px 14px;background:#17262d;color:#d6e3df}
+.result{margin-top:15px;border:1px solid #31564b;background:#102019;border-radius:12px;padding:14px;display:none}.result.show{display:block}.result-label{color:var(--mint);font-size:11px;text-transform:uppercase;letter-spacing:1.4px}.result strong{display:block;font:600 20px ui-monospace,monospace;margin-top:5px;overflow-wrap:anywhere}.result small{color:var(--muted)}
+.note{font-size:12px;color:var(--muted);margin-top:12px}
+.visual{min-height:290px;display:flex;flex-direction:column}.visual svg{width:100%;height:260px;flex:1;min-height:240px;background:radial-gradient(ellipse at center,#17272a,#0d171c);border-radius:12px;border:1px solid #263b40}
+.metric-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}.metric{padding:10px;border-radius:10px;background:#0d171c;border:1px solid #243840}.metric span{display:block;color:var(--muted);font-size:11px}.metric b{font:600 15px ui-monospace,monospace;color:var(--mint)}
+.switchline{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:12px;margin-top:12px}.switchline input{width:auto}
+textarea{min-height:240px;resize:vertical;line-height:1.6}
+footer{border-top:1px solid var(--line);margin-top:32px;padding-top:18px;display:flex;justify-content:space-between;gap:15px;color:#71868b;font-size:11px}
+.toast{position:fixed;bottom:22px;left:50%;transform:translateX(-50%);background:#d6f4e7;color:#10221c;padding:10px 16px;border-radius:30px;font-weight:700;opacity:0;pointer-events:none;transition:.2s}.toast.show{opacity:1}
+@media(max-width:760px){header{padding:20px 16px 14px}main{padding:0 16px 35px}.hero{padding:22px 0}.hero-mark{display:none}.grid{grid-template-columns:1fr}.fields{grid-template-columns:1fr 1fr}.card{padding:16px}.status{display:none}}
+@media(max-width:420px){.fields{grid-template-columns:1fr}.field.full{grid-column:auto}.metric-row{grid-template-columns:1fr 1fr}.hero h2{font-size:29px}}
+</style>
+</head>
+<body>
+<header><div class="brand"><div class="logo">⌖</div><div><h1>GeoAI Lab</h1><div class="sub">Field tools · Geodesy · Cartography</div></div></div><div class="status">● ЛАБОРАТОРИЯ ГОТОВА</div></header>
+<main>
+<section class="hero"><div><div class="eyebrow">Инструментарий геодезиста / v1.0</div><h2>Точность начинается<br>с правильных координат.</h2><p>Интерактивная рабочая среда для расчётов, проверки измерений и подготовки технической документации.</p></div><div class="hero-mark">43° 14′ 12.8″ N<br>76° 56′ 35.1″ E<br>ALT 854.0 M</div></section>
+<nav class="tabs" aria-label="Инструменты">
+<button class="tab active" data-tab="coords">⌖ Координаты</button><button class="tab" data-tab="geodesy">↗ Геодезические задачи</button><button class="tab" data-tab="scale">▤ Масштабы</button><button class="tab" data-tab="memo">▧ Записка</button>
+</nav>
+<div class="workspace">
+<section class="view active" id="coords">
+<div class="section-head"><div><h3>Конвертер координат</h3><p>Географические координаты WGS84 ↔ проекция UTM</p></div></div>
+<div class="grid">
+<div class="card"><h4>Географические координаты</h4><div class="fields">
+<div class="field"><label for="lat">Широта, °</label><input id="lat" type="number" step="any" value="43.2389"></div>
+<div class="field"><label for="lon">Долгота, °</label><input id="lon" type="number" step="any" value="76.8897"></div>
+<div class="field full"><label for="hem">Полушарие</label><select id="hem"><option value="auto">Определить автоматически</option><option value="N">Северное</option><option value="S">Южное</option></select></div></div>
+<div class="actions"><button class="primary" id="toUtm">Перевести в UTM →</button><button class="secondary" id="toDms">Формат DMS</button></div>
+<div class="result" id="coordResult"><div class="result-label">Результат · UTM / WGS84</div><strong id="utmOut"></strong><small id="utmMeta"></small></div>
+<div class="note">Используется эллипсоид WGS84. UTM применима в диапазоне широт от 80° ю.ш. до 84° с.ш.</div></div>
+<div class="card"><h4>Обратное преобразование UTM → WGS84</h4><div class="fields">
+<div class="field"><label for="zone">Зона UTM</label><input id="zone" type="number" min="1" max="60" value="43"></div>
+<div class="field"><label for="band">Полушарие</label><select id="band"><option value="N">Северное</option><option value="S">Южное</option></select></div>
+<div class="field"><label for="east">Easting, м</label><input id="east" type="number" step="any" placeholder="490000"></div>
+<div class="field"><label for="north">Northing, м</label><input id="north" type="number" step="any" placeholder="4785000"></div></div>
+<div class="actions"><button class="primary" id="fromUtm">← Перевести в WGS84</button></div>
+<div class="result" id="reverseResult"><div class="result-label">Географические координаты</div><strong id="geoOut"></strong><small id="geoMeta"></small></div>
+<div class="note">Зона задаётся числом от 1 до 60. Для южного полушария применяется ложное северное смещение 10 000 000 м.</div></div>
+</div></section>
+
+<section class="view" id="geodesy">
+<div class="section-head"><div><h3>Прямая и обратная геодезические задачи</h3><p>Плоские прямоугольные координаты · углы отсчитываются от положительного направления X</p></div></div>
+<div class="grid">
+<div class="card"><h4>Прямая задача</h4><div class="fields">
+<div class="field"><label for="x1">X₁, м</label><input id="x1" type="number" step="any" value="5000"></div><div class="field"><label for="y1">Y₁, м</label><input id="y1" type="number" step="any" value="3000"></div>
+<div class="field"><label for="dist">Горизонтальное проложение S, м</label><input id="dist" type="number" min="0" step="any" value="125.4"></div><div class="field"><label for="az">Дирекционный угол α, °</label><input id="az" type="number" step="any" value="38.5"></div></div>
+<div class="actions"><button class="primary" id="direct">Рассчитать координаты</button></div>
+<div class="result" id="directResult"><div class="result-label">Координаты конечной точки</div><strong id="directOut"></strong><small id="directMeta"></small></div>
+<div class="note">Формулы: ΔX = S · cos α; ΔY = S · sin α; X₂ = X₁ + ΔX; Y₂ = Y₁ + ΔY.</div></div>
+<div class="card"><h4>Обратная задача</h4><div class="fields">
+<div class="field"><label for="ix1">X₁, м</label><input id="ix1" type="number" step="any" value="5000"></div><div class="field"><label for="iy1">Y₁, м</label><input id="iy1" type="number" step="any" value="3000"></div>
+<div class="field"><label for="ix2">X₂, м</label><input id="ix2" type="number" step="any" value="5097.8"></div><div class="field"><label for="iy2">Y₂, м</label><input id="iy2" type="number" step="any" value="3078.5"></div></div>
+<div class="actions"><button class="primary" id="inverse">Найти расстояние и угол</button></div>
+<div class="result" id="inverseResult"><div class="result-label">Результат обратной задачи</div><strong id="inverseOut"></strong><small id="inverseMeta"></small></div>
+<div class="note">S = √(ΔX² + ΔY²); α = atan2(ΔY, ΔX), приведённый к диапазону 0–360°.</div></div>
+<div class="card visual" style="grid-column:1/-1"><h4>Векторная схема измерения</h4>
+<svg id="vectorSvg" viewBox="0 0 700 260" role="img" aria-label="Схема геодезического вектора"><defs><pattern id="gridp" width="25" height="25" patternUnits="userSpaceOnUse"><path d="M25 0H0V25" fill="none" stroke="#284047" stroke-width=".7"/></pattern><marker id="arrow" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto"><path d="M0 0L6 3L0 6" fill="#8ce0bd"/></marker></defs><rect width="700" height="260" fill="url(#gridp)"/><g stroke="#58716f" stroke-width="1"><path d="M55 220H650M90 235V25"/></g><g fill="#9bb1ad" font-size="11"><text x="656" y="224">X</text><text x="77" y="20">Y</text><text x="52" y="239">0</text></g><path id="vectorLine" d="M120 190L480 75" stroke="#8ce0bd" stroke-width="2.5" marker-end="url(#arrow)"/><path id="angleArc" d="" fill="none" stroke="#e6bd79" stroke-width="1.5"/><g id="p1"><circle cx="120" cy="190" r="4" fill="#e6bd79"/><text x="105" y="209" fill="#e6bd79" font-size="12">P₁</text></g><g id="p2"><circle cx="480" cy="75" r="4" fill="#8ce0bd"/><text x="488" y="72" fill="#8ce0bd" font-size="12">P₂</text></g><text id="svgDistance" x="300" y="110" fill="#dce9e4" font-size="12">S = 125.40 м</text><text id="svgAngle" x="145" y="165" fill="#e6bd79" font-size="11">α = 38.50°</text></svg>
+<div class="metric-row"><div class="metric"><span>ΔX</span><b id="mx">97.80 м</b></div><div class="metric"><span>ΔY</span><b id="my">78.50 м</b></div><div class="metric"><span>Азимут / дир. угол</span><b id="ma">38.50°</b></div></div></div>
+</div></section>
+
+<section class="view" id="scale">
+<div class="section-head"><div><h3>Калькулятор масштабов</h3><p>Перевод расстояний между планом и местностью</p></div></div>
+<div class="grid">
+<div class="card"><h4>Расстояние на местности ↔ на карте</h4><div class="fields">
+<div class="field"><label for="scaleDen">Численный масштаб 1 : N</label><input id="scaleDen" type="number" min="1" step="1" value="5000"></div>
+<div class="field"><label for="unit">Единицы карты</label><select id="unit"><option value="cm">сантиметры (см)</option><option value="mm">миллиметры (мм)</option><option value="inch">дюймы</option></select></div>
+<div class="field"><label for="ground">Расстояние на местности, м</label><input id="ground" type="number" min="0" step="any" value="250"></div>
+<div class="field"><label for="mapdist">Расстояние на карте</label><input id="mapdist" type="number" min="0" step="any" placeholder="5"></div></div>
+<div class="actions"><button class="primary" id="calcGround">Местность → карта</button><button class="secondary" id="calcMap">Карта → местность</button></div>
+<div class="result" id="scaleResult"><div class="result-label">Результат</div><strong id="scaleOut"></strong><small id="scaleMeta"></small></div></div>
+<div class="card"><h4>Справочник типовых масштабов</h4><div class="fields">
+<div class="field full"><label for="preset">Выбрать масштаб</label><select id="preset"><option value="500">1 : 500</option><option value="1000">1 : 1 000</option><option value="2000">1 : 2 000</option><option value="5000" selected>1 : 5 000</option><option value="10000">1 : 10 000</option><option value="25000">1 : 25 000</option><option value="50000">1 : 50 000</option><option value="100000">1 : 100 000</option></select></div></div>
+<div class="result show"><div class="result-label">Линейный эквивалент</div><strong id="equiv">1 см = 50 м</strong><small>На местности одному сантиметру карты соответствует указанное расстояние.</small></div>
+<div class="note">Формула для сантиметров: Lкарты = Lместности × 100 / N.</div></div>
+</div></section>
+
+<section class="view" id="memo">
+<div class="section-head"><div><h3>Генератор пояснительных записок</h3><p>Сформируй основу технического описания работ и скопируй её в документ</p></div></div>
+<div class="grid">
+<div class="card"><h4>Исходные данные проекта</h4><div class="fields">
+<div class="field full"><label for="project">Название объекта / проекта</label><input id="project" placeholder="Топографическая съёмка участка"></div>
+<div class="field"><label for="location">Местоположение</label><input id="location" placeholder="г. Алматы, Казахстан"></div>
+<div class="field"><label for="date">Дата выполнения</label><input id="date" type="date"></div>
+<div class="field"><label for="method">Метод работ</label><select id="method"><option>GNSS-измерения</option><option>Тахеометрическая съёмка</option><option>Нивелирование</option><option>Картографические работы</option><option>Комплекс геодезических работ</option></select></div>
+<div class="field"><label for="system">Система координат / высот</label><input id="system" value="WGS84 / уточнить систему высот"></div>
+<div class="field full"><label for="purpose">Цель и назначение работ</label><input id="purpose" placeholder="Получение топографического плана для проектирования"></div>
+<div class="field full"><label for="equipment">Оборудование и исходные материалы</label><input id="equipment" placeholder="GNSS-приёмник, тахеометр, исходные пункты ГГС"></div>
+<div class="field full"><label for="extra">Дополнительные сведения</label><textarea id="extra" placeholder="Условия местности, точность, результаты контроля..."></textarea></div></div>
+<div class="actions"><button class="primary" id="generate">Сформировать записку</button><button class="secondary" id="copyMemo">Копировать текст</button></div></div>
+<div class="card"><h4>Предварительный документ</h4><textarea id="memoText" placeholder="Здесь появится пояснительная записка после заполнения исходных данных..."></textarea><div class="note">Шаблонный текст необходимо проверить и дополнить фактическими данными, нормативами и результатами полевых измерений.</div></div>
+</div></section>
+</div>
+<footer><span>GEOAI LAB · ИНСТРУМЕНТЫ ДЛЯ ПРАКТИКИ</span><span>Расчёты носят справочный характер · Проверяйте исходные данные</span></footer>
+</main><div class="toast" id="toast">Скопировано</div>
+<script>
+const $=id=>document.getElementById(id), num=id=>Number($(id).value), fmt=(n,d=3)=>Number(n).toLocaleString('ru-RU',{maximumFractionDigits:d,minimumFractionDigits:d});
+function toast(t='Готово'){const el=$('toast');el.textContent=t;el.classList.add('show');setTimeout(()=>el.classList.remove('show'),1800)}
+document.querySelectorAll('.tab').forEach(b=>b.addEventListener('click',()=>{document.querySelectorAll('.tab').forEach(x=>x.classList.toggle('active',x===b));document.querySelectorAll('.view').forEach(x=>x.classList.toggle('active',x.id===b.dataset.tab))}));
+const a=6378137,f=1/298.257223563,e2=f*(2-f),ep2=e2/(1-e2),k0=.9996;
+function llToUtm(lat,lon){if(lat < -80||lat>84)throw Error('UTM поддерживает широты от −80° до 84°.');let zone=Math.floor((lon+180)/6)+1;if(lon===180)zone=60;let l0=((zone-1)*6-180+3)*Math.PI/180, p=lat*Math.PI/180,L=lon*Math.PI/180,N=a/Math.sqrt(1-e2*Math.sin(p)**2),T=Math.tan(p)**2,C=ep2*Math.cos(p)**2,A=Math.cos(p)*(L-l0),M=a*((1-e2/4-3*e2**2/64-5*e2**3/256)*p-(3*e2/8+3*e2**2/32+45*e2**3/1024)*Math.sin(2*p)+(15*e2**2/256+45*e2**3/1024)*Math.sin(4*p)-(35*e2**3/3072)*Math.sin(6*p));let E=500000+k0*N*(A+(1-T+C)*A**3/6+(5-18*T+T*T+72*C-58*ep2)*A**5/120),Nn=k0*(M+N*Math.tan(p)*(A*A/2+(5-T+9*C+4*C*C)*A**4/24+(61-58*T+T*T+600*C-330*ep2)*A**6/720));if(lat<0)Nn+=1e7;return{zone,E,N:Nn,hem:lat>=0?'N':'S'}}
+function utmToLl(zone,E,N,hem){let x=E-500000,y=N;if(hem==='S')y-=1e7;let M=y/k0,mu=M/(a*(1-e2/4-3*e2**2/64-5*e2**3/256)),e1=(1-Math.sqrt(1-e2))/(1+Math.sqrt(1-e2)),J1=3*e1/2-27*e1**3/32,J2=21*e1**2/16-55*e1**4/32,J3=151*e1**3/96,J4=1097*e1**4/512,fp=mu+J1*Math.sin(2*mu)+J2*Math.sin(4*mu)+J3*Math.sin(6*mu)+J4*Math.sin(8*mu),s=Math.sin(fp),c=Math.cos(fp),t=Math.tan(fp),C1=ep2*c*c,T1=t*t,N1=a/Math.sqrt(1-e2*s*s),R1=a*(1-e2)/Math.pow(1-e2*s*s,1.5),D=x/(N1*k0),lat=fp-(N1*t/R1)*(D*D/2-(5+3*T1+10*C1-4*C1*C1-9*ep2)*D**4/24+(61+90*T1+298*C1+45*T1*T1-252*ep2-3*C1*C1)*D**6/720),lon0=((zone-1)*6-180+3)*Math.PI/180,lon=lon0+(D-(1+2*T1+C1)*D**3/6+(5-2*C1+28*T1-3*C1*C1+8*ep2+24*T1*T1)*D**5/120)/c;return{lat:lat*180/Math.PI,lon:lon*180/Math.PI}}
+function showResult(id){$(id).classList.add('show')}
+function dms(v,lat){let a=Math.abs(v),d=Math.floor(a),m=Math.floor((a-d)*60),s=((a-d)*60-m)*60;return `${d}° ${m}′ ${s.toFixed(2)}″ ${lat?(v>=0?'N':'S'):(v>=0?'E':'W')}`}
+$('toUtm').onclick=()=>{try{let lat=num('lat'),lon=num('lon');if(!Number.isFinite(lat)||!Number.isFinite(lon)||Math.abs(lon)>180||Math.abs(lat)>90)throw Error('Проверьте широту и долготу.');let r=llToUtm(lat,lon);$('utmOut').textContent=`E ${fmt(r.E,2)} м · N ${fmt(r.N,2)} м`;$('utmMeta').textContent=`Зона ${r.zone}${r.hem} · WGS84 · ${dms(lat,true)}, ${dms(lon,false)}`;$('zone').value=r.zone;$('band').value=r.hem;$('east').value=r.E.toFixed(2);$('north').value=r.N.toFixed(2);showResult('coordResult')}catch(e){alert(e.message)}};
+$('toDms').onclick=()=>alert(`Широта: ${dms(num('lat'),true)}\nДолгота: ${dms(num('lon'),false)}`);
+$('fromUtm').onclick=()=>{try{let z=num('zone'),E=num('east'),N=num('north');if(z<1||z>60||!Number.isFinite(E)||!Number.isFinite(N))throw Error('Введите корректные значения зоны, E и N.');let r=utmToLl(z,E,N,$('band').value);$('geoOut').textContent=`${r.lat.toFixed(7)}°, ${r.lon.toFixed(7)}°`;$('geoMeta').textContent=`${dms(r.lat,true)} · ${dms(r.lon,false)} · WGS84`;$('lat').value=r.lat;$('lon').value=r.lon;showResult('reverseResult')}catch(e){alert(e.message)}};
+function updateVector(dx,dy,S,ang){let sx=120,sy=190,scale= Math.min(2.2,300/Math.max(Math.abs(dx),Math.abs(dy),1)),ex=sx+dx*scale,ey=sy-dy*scale;let clamp=(v,min,max)=>Math.max(min,Math.min(max,v));ex=clamp(ex,150,620);ey=clamp(ey,35,215);$('vectorLine').setAttribute('d',`M${sx} ${sy}L${ex} ${ey}`);$('p2').setAttribute('transform',`translate(${ex-480} ${ey-75})`);$('svgDistance').setAttribute('x',(sx+ex)/2);$('svgDistance').setAttribute('y',(sy+ey)/2-10);$('svgDistance').textContent=`S = ${fmt(S,2)} м`;$('svgAngle').textContent=`α = ${fmt(ang,2)}°`;$('mx').textContent=fmt(dx,2)+' м';$('my').textContent=fmt(dy,2)+' м';$('ma').textContent=fmt(ang,2)+'°';}
+$('direct').onclick=()=>{let x=num('x1'),y=num('y1'),S=num('dist'),ang=num('az');if(S<0||![x,y,S,ang].every(Number.isFinite))return alert('Проверьте исходные данные.');let r=ang*Math.PI/180,dx=S*Math.cos(r),dy=S*Math.sin(r),x2=x+dx,y2=y+dy;$('directOut').textContent=`X₂ ${fmt(x2,3)} м · Y₂ ${fmt(y2,3)} м`;$('directMeta').textContent=`ΔX ${fmt(dx,3)} м · ΔY ${fmt(dy,3)} м`;showResult('directResult');updateVector(dx,dy,S,((ang%360)+360)%360)};
+$('inverse').onclick=()=>{let dx=num('ix2')-num('ix1'),dy=num('iy2')-num('iy1'),S=Math.hypot(dx,dy),ang=(Math.atan2(dy,dx)*180/Math.PI+360)%360;$('inverseOut').textContent=`S ${fmt(S,3)} м · α ${fmt(ang,5)}°`;$('inverseMeta').textContent=`ΔX ${fmt(dx,3)} м · ΔY ${fmt(dy,3)} м`;showResult('inverseResult');updateVector(dx,dy,S,ang)};
+function updateScale(){let n=num('preset');$('scaleDen').value=n;$('equiv').textContent=`1 см = ${fmt(n/100,2)} м`}
+$('preset').onchange=updateScale;
+function unitFactor(){return $('unit').value==='mm'?10:$('unit').value==='inch'?1/2.54:1}
+$('calcGround').onclick=()=>{let n=num('scaleDen'),g=num('ground'),v=unitFactor();if(n<=0||g<0)return alert('Проверьте масштаб и расстояние.');let m=g*100/n*v;$('scaleOut').textContent=`${fmt(m,3)} ${$('unit').selectedOptions[0].text.split(' ')[0]}`;$('scaleMeta').textContent=`${fmt(g,3)} м на местности при масштабе 1 : ${n.toLocaleString('ru-RU')}`;showResult('scaleResult');$('mapdist').value=m.toFixed(3)};
+$('calcMap').onclick=()=>{let n=num('scaleDen'),m=num('mapdist'),v=unitFactor();if(n<=0||m<0)return alert('Проверьте масштаб и расстояние.');let g=m/v*n/100;$('scaleOut').textContent=`${fmt(g,3)} м на местности`;$('scaleMeta').textContent=`${fmt(m,3)} ${$('unit').selectedOptions[0].text.split(' ')[0]} на карте при масштабе 1 : ${n.toLocaleString('ru-RU')}`;showResult('scaleResult');$('ground').value=g.toFixed(3)};
+$('date').value=new Date().toISOString().slice(0,10);
+$('generate').onclick=()=>{let val=id=>$(id).value.trim()||'не указано',date=val('date');let text=`ПОЯСНИТЕЛЬНАЯ ЗАПИСКА\n\nк выполнению геодезических и картографических работ\n\n1. ОБЩИЕ СВЕДЕНИЯ\nОбъект работ: ${val('project')}.\nМестоположение: ${val('location')}.\nДата выполнения: ${date}.\nЦель и назначение работ: ${val('purpose')}.\n\n2. МЕТОДИКА И ОРГАНИЗАЦИЯ РАБОТ\nВид / метод работ: ${val('method')}.\nРаботы предусматривают выполнение измерений и камеральную обработку полученных материалов в соответствии с техническим заданием и применимыми нормативными требованиями. Фактический состав операций, методика наблюдений и параметры точности должны быть уточнены по полевой документации.\n\n3. СИСТЕМЫ КООРДИНАТ И ВЫСОТ\nПринятая система: ${val('system')}.\nПеред использованием результатов необходимо подтвердить исходную геодезическую основу, параметры преобразования координат и систему высот.\n\n4. ОБОРУДОВАНИЕ И ИСХОДНЫЕ МАТЕРИАЛЫ\n${val('equipment')}.\n\n5. КОНТРОЛЬ КАЧЕСТВА И РЕЗУЛЬТАТЫ\nКонтроль результатов следует выполнить по журналам измерений, невязкам, контрольным точкам и требованиям технического задания. Численные показатели точности и фактические результаты вносятся после обработки измерений.\n\n6. ДОПОЛНИТЕЛЬНЫЕ СВЕДЕНИЯ\n${val('extra')}.\n\nЗаключение: материалы работ подлежат проверке и утверждению ответственным исполнителем. Настоящий текст является редактируемым шаблоном и не заменяет фактический технический отчёт.\n`;$('memoText').value=text;toast('Записка сформирована')};
+$('copyMemo').onclick=async()=>{if(!$('memoText').value.trim())$('generate').click();try{await navigator.clipboard.writeText($('memoText').value);toast('Текст скопирован')}catch(e){$('memoText').select();document.execCommand('copy');toast('Текст скопирован')}};
+$('toUtm').click();
+</script>
+</body></html>
