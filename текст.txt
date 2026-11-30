@@ -1,0 +1,1303 @@
+<!DOCTYPE html>
+<html lang="ru" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>GeoAI Lab — Интерактивный помощник геодезиста и картографа</title>
+    <!-- Подключение Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Подключение шрифтов Inter и JetBrains Mono для точных расчетов -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Иконки Lucide -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        slate: {
+                            850: '#131c2e',
+                            900: '#0b1120',
+                            950: '#060a14',
+                        },
+                        emerald: {
+                            450: '#10b981',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+
+    <style>
+        /* Базовые стили и картографический фон с изолиниями */
+        body {
+            background-color: #060a14;
+            color: #e2e8f0;
+            overflow-x: hidden;
+        }
+
+        .topo-bg {
+            background-image: url("data:image/svg+xml,%3Csvg width='400' height='400' viewBox='0 0 400 400' xmlns='http://www.w3.org/2000/svg'%3E%3Cg fill='none' stroke='%230ea5e9' stroke-opacity='0.06' stroke-width='1.2'%3E%3Cpath d='M-50 100 C 50 50, 150 150, 250 80 C 350 10, 420 120, 480 90'/%3E%3Cpath d='M-50 160 C 60 120, 140 210, 260 140 C 360 80, 410 180, 480 150'/%3E%3Cpath d='M-50 220 C 70 190, 130 270, 270 200 C 370 150, 400 240, 480 210'/%3E%3Cpath d='M-50 280 C 80 260, 120 330, 280 260 C 380 220, 390 300, 480 270'/%3E%3Cpath d='M-50 340 C 90 330, 110 390, 290 320 C 390 290, 380 360, 480 330'/%3E%3Cpath d='M50 -40 C 120 40, 20 140, 90 220 C 160 300, 80 380, 140 440'/%3E%3Cpath d='M180 -40 C 250 40, 150 140, 220 220 C 290 300, 210 380, 270 440'/%3E%3Cpath d='M310 -40 C 380 40, 280 140, 350 220 C 420 300, 340 380, 400 440'/%3E%3C/g%3E%3C/svg%3E");
+            background-attachment: fixed;
+        }
+
+        /* Кастомный скроллбар */
+        ::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        ::-webkit-scrollbar-track {
+            background: #0b1120;
+        }
+        ::-webkit-scrollbar-thumb {
+            background: #1e293b;
+            border-radius: 4px;
+        }
+        ::-webkit-scrollbar-thumb:hover {
+            background: #0ea5e9;
+        }
+
+        /* Стили для активной вкладки */
+        .tab-btn.active {
+            background: linear-gradient(135deg, rgba(6, 182, 212, 0.18) 0%, rgba(16, 185, 129, 0.18) 100%);
+            border-color: rgba(34, 211, 238, 0.5);
+            color: #22d3ee;
+            box-shadow: 0 0 20px rgba(6, 182, 212, 0.15);
+        }
+
+        /* Анимация появления панелей */
+        .panel-fade {
+            animation: fadeIn 0.25s ease-out forwards;
+        }
+
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(6px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+
+        /* Убираем стрелки у числовых инпутов для аккуратного вида */
+        input[type=number]::-webkit-inner-spin-button, 
+        input[type=number]::-webkit-outer-spin-button { 
+            -webkit-appearance: none; 
+            margin: 0; 
+        }
+        input[type=number] {
+            -moz-appearance: textfield;
+        }
+    </style>
+</head>
+<body class="topo-bg min-h-screen flex flex-col selection:bg-cyan-500/30 selection:text-cyan-200">
+
+    <!-- Всплывающее уведомление (Toast) вместо alert() -->
+    <div id="toast" class="fixed bottom-5 right-5 z-50 transform translate-y-20 opacity-0 transition-all duration-300 pointer-events-none">
+        <div class="bg-slate-900/95 backdrop-blur-md border border-emerald-500/40 text-emerald-300 px-4 py-3 rounded-xl shadow-2xl flex items-center gap-3">
+            <i data-lucide="check-circle-2" class="w-5 h-5 text-emerald-400 shrink-0"></i>
+            <span id="toast-message" class="text-sm font-medium">Скопировано в буфер обмена</span>
+        </div>
+    </div>
+
+    <!-- Шапка сайта -->
+    <header class="sticky top-0 z-40 bg-slate-950/85 backdrop-blur-xl border-b border-slate-800/80">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div class="flex flex-col md:flex-row md:items-center md:justify-between py-3.5 gap-3">
+                <!-- Логотип и название -->
+                <div class="flex items-center justify-between">
+                    <div class="flex items-center gap-3">
+                        <div class="w-10 h-10 rounded-xl bg-gradient-to-br from-cyan-500 to-emerald-500 p-[1px] shadow-lg shadow-cyan-500/20">
+                            <div class="w-full h-full bg-slate-950 rounded-[11px] flex items-center justify-center">
+                                <i data-lucide="compass" class="w-6 h-6 text-cyan-400"></i>
+                            </div>
+                        </div>
+                        <div>
+                            <div class="flex items-center gap-2">
+                                <h1 class="text-lg sm:text-xl font-bold tracking-tight text-white">
+                                    GeoAI <span class="text-transparent bg-clip-text bg-gradient-to-r from-cyan-400 to-emerald-400">Lab</span>
+                                </h1>
+                                <span class="text-[10px] font-mono uppercase tracking-wider px-2 py-0.5 rounded-full bg-cyan-500/10 text-cyan-400 border border-cyan-500/20">
+                                    v2.4 WGS/СК
+                                </span>
+                            </div>
+                            <p class="text-xs text-slate-400">Интерактивный помощник геодезиста и картографа</p>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Навигационные вкладки -->
+                <nav class="flex overflow-x-auto pb-1 md:pb-0 gap-1.5 sm:gap-2 no-scrollbar" aria-label="Инструменты">
+                    <button onclick="switchTab('coords')" id="tab-coords" class="tab-btn active flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-800 bg-slate-900/60 text-slate-300 hover:text-white hover:border-slate-700 text-xs sm:text-sm font-medium whitespace-nowrap transition-all">
+                        <i data-lucide="globe" class="w-4 h-4"></i>
+                        <span>Конвертер координат</span>
+                    </button>
+                    <button onclick="switchTab('geodesy')" id="tab-geodesy" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-800 bg-slate-900/60 text-slate-300 hover:text-white hover:border-slate-700 text-xs sm:text-sm font-medium whitespace-nowrap transition-all">
+                        <i data-lucide="drafting-compass" class="w-4 h-4"></i>
+                        <span>ПГЗ и ОГЗ</span>
+                    </button>
+                    <button onclick="switchTab('scales')" id="tab-scales" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-800 bg-slate-900/60 text-slate-300 hover:text-white hover:border-slate-700 text-xs sm:text-sm font-medium whitespace-nowrap transition-all">
+                        <i data-lucide="map" class="w-4 h-4"></i>
+                        <span>Масштабы и точность</span>
+                    </button>
+                    <button onclick="switchTab('report')" id="tab-report" class="tab-btn flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-800 bg-slate-900/60 text-slate-300 hover:text-white hover:border-slate-700 text-xs sm:text-sm font-medium whitespace-nowrap transition-all">
+                        <i data-lucide="sparkles" class="w-4 h-4 text-emerald-400"></i>
+                        <span>AI-пояснительная</span>
+                    </button>
+                </nav>
+            </div>
+        </div>
+    </header>
+
+    <!-- Основной контент -->
+    <main class="flex-grow max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
+
+        <!-- ===================================================================== -->
+        <!-- РАЗДЕЛ 1: КОНВЕРТЕР КООРДИНАТ (DD ↔ DMS & UTM)                         -->
+        <!-- ===================================================================== -->
+        <section id="section-coords" class="panel-fade space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
+                <div>
+                    <h2 class="text-xl sm:text-2xl font-bold text-white flex items-center gap-2.5">
+                        <span class="w-2 h-6 rounded-full bg-cyan-400"></span>
+                        Конвертер координат (DD ↔ DMS &amp; UTM)
+                    </h2>
+                    <p class="text-sm text-slate-400 mt-1">Двусторонний пересчет географических координат WGS-84 и проекции Меркатора (UTM)</p>
+                </div>
+
+                <!-- Быстрые пресеты -->
+                <div class="flex flex-wrap items-center gap-2">
+                    <span class="text-xs text-slate-500 mr-1">Пресеты:</span>
+                    <button onclick="applyPreset(43.238949, 76.889709, 'Алматы (КазГАСА)')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-cyan-300 transition flex items-center gap-1.5">
+                        <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Алматы
+                    </button>
+                    <button onclick="applyPreset(62.035452, 129.675475, 'Якутск')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-slate-300 hover:text-cyan-300 transition flex items-center gap-1.5">
+                        <i data-lucide="map-pin" class="w-3.5 h-3.5"></i> Якутск
+                    </button>
+                    <button onclick="applyPreset(42.211111, 80.174444, 'Пик Хан-Тенгри')" class="px-3 py-1.5 rounded-lg bg-slate-900 hover:bg-slate-800 border border-slate-700/80 text-xs font-medium text-emerald-300 transition flex items-center gap-1.5">
+                        <i data-lucide="mountain" class="w-3.5 h-3.5"></i> Пик Хан-Тенгри
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Левая колонка: Десятичные градусы (DD) -->
+                <div class="lg:col-span-5 bg-slate-900/75 backdrop-blur-md border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl flex flex-col justify-between">
+                    <div>
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-xs font-mono uppercase tracking-wider text-cyan-400 bg-cyan-500/10 px-2.5 py-1 rounded-md border border-cyan-500/20">
+                                Формат DD (Десятичные)
+                            </span>
+                            <span id="preset-label" class="text-xs text-slate-400">Алматы (КазГАСА)</span>
+                        </div>
+
+                        <div class="space-y-4">
+                            <div>
+                                <label for="dd-lat" class="block text-xs font-medium text-slate-300 mb-1.5">
+                                    Широта (Latitude, °) <span class="text-slate-500">[-90 ... +90]</span>
+                                </label>
+                                <div class="relative">
+                                    <input type="number" step="0.000001" id="dd-lat" value="43.238949" oninput="convertFromDD()"
+                                        class="w-full bg-slate-950 border border-slate-700/90 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 rounded-xl px-4 py-3 font-mono text-base text-white outline-none transition">
+                                    <span class="absolute right-3.5 top-3.5 text-xs font-mono text-slate-500">° N/S</span>
+                                </div>
+                            </div>
+
+                            <div>
+                                <label for="dd-lon" class="block text-xs font-medium text-slate-300 mb-1.5">
+                                    Долгота (Longitude, °) <span class="text-slate-500">[-180 ... +180]</span>
+                                </label>
+                                <div class="relative">
+                                    <input type="number" step="0.000001" id="dd-lon" value="76.889709" oninput="convertFromDD()"
+                                        class="w-full bg-slate-950 border border-slate-700/90 focus:border-cyan-400 focus:ring-1 focus:ring-cyan-400 rounded-xl px-4 py-3 font-mono text-base text-white outline-none transition">
+                                    <span class="absolute right-3.5 top-3.5 text-xs font-mono text-slate-500">° E/W</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="mt-6 pt-4 border-t border-slate-800/80 flex items-center justify-between text-xs text-slate-400">
+                        <span>Эллипсоид: <strong class="text-slate-200 font-mono">WGS-84</strong></span>
+                        <span>Точность: <strong class="text-emerald-400 font-mono">~0.11 м (6 знаков)</strong></span>
+                    </div>
+                </div>
+
+                <!-- Правая колонка: Градусы, минуты, секунды (DMS) и UTM -->
+                <div class="lg:col-span-7 space-y-6">
+                    <!-- Блок DMS -->
+                    <div class="bg-slate-900/75 backdrop-blur-md border border-slate-800 rounded-2xl p-5 sm:p-6 shadow-xl">
+                        <div class="flex items-center justify-between mb-4">
+                            <span class="text-xs font-mono uppercase tracking-wider text-emerald-400 bg-emerald-500/10 px-2.5 py-1 rounded-md border border-emerald-500/20">
+                                Формат DMS (Градусы, Минуты, Секунды)
+                            </span>
+                            <span class="text-xs text-slate-500">Редактируемые поля</span>
+                        </div>
+
+                        <div class="space-y-4">
+                            <!-- Широта DMS -->
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1.5">Широта (B)</label>
+                                <div class="grid grid-cols-4 gap-2 sm:gap-3">
+                                    <div class="relative">
+                                        <input type="number" id="dms-lat-d" min="0" max="90" oninput="convertFromDMS()" class="w-full bg-slate-950 border border-slate-700/90 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm sm:text-base text-white outline-none">
+                                        <span class="absolute right-2.5 top-3 text-xs text-slate-500">°</span>
+                                    </div>
+                                    <div class="relative">
+                                        <input type="number" id="dms-lat-m" min="0" max="59" oninput="convertFromDMS()" class="w-full bg-slate-950 border border-slate-700/90 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm sm:text-base text-white outline-none">
+                                        <span class="absolute right-2.5 top-3 text-xs text-slate-500">'</span>
+                                    </div>
+                                    <div class="relative">
+                                        <input type="number" step="0.01" id="dms-lat-s" min="0" max="59.9999" oninput="convertFromDMS()" class="w-full bg-slate-950 border border-slate-700/90 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm sm:text-base text-white outline-none">
+                                        <span class="absolute right-2.5 top-3 text-xs text-slate-500">"</span>
+                                    </div>
+                                    <select id="dms-lat-dir" onchange="convertFromDMS()" class="bg-slate-950 border border-slate-700/90 focus:border-emerald-400 rounded-xl px-2.5 py-2.5 font-mono text-sm text-cyan-300 outline-none">
+                                        <option value="N">N (С.Ш.)</option>
+                                        <option value="S">S (Ю.Ш.)</option>
+                                    </select>
+                                </div>
+                            </div>
+
+                            <!-- Долгота DMS -->
+                            <div>
+                                <label class="block text-xs font-medium text-slate-300 mb-1.5">Долгота (L)</label>
+                                <div class="grid grid-cols-4 gap-2 sm:gap-3">
+                                    <div class="relative">
+                                        <input type="number" id="dms-lon-d" min="0" max="180" oninput="convertFromDMS()" class="w-full bg-slate-950 border border-slate-700/90 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm sm:text-base text-white outline-none">
+                                        <span class="absolute right-2.5 top-3 text-xs text-slate-500">°</span>
+                                    </div>
+                                    <div class="relative">
+                                        <input type="number" id="dms-lon-m" min="0" max="59" oninput="convertFromDMS()" class="w-full bg-slate-950 border border-slate-700/90 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm sm:text-base text-white outline-none">
+                                        <span class="absolute right-2.5 top-3 text-xs text-slate-500">'</span>
+                                    </div>
+                                    <div class="relative">
+                                        <input type="number" step="0.01" id="dms-lon-s" min="0" max="59.9999" oninput="convertFromDMS()" class="w-full bg-slate-950 border border-slate-700/90 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm sm:text-base text-white outline-none">
+                                        <span class="absolute right-2.5 top-3 text-xs text-slate-500">"</span>
+                                    </div>
+                                    <select id="dms-lon-dir" onchange="convertFromDMS()" class="bg-slate-950 border border-slate-700/90 focus:border-emerald-400 rounded-xl px-2.5 py-2.5 font-mono text-sm text-cyan-300 outline-none">
+                                        <option value="E">E (В.Д.)</option>
+                                        <option value="W">W (З.Д.)</option>
+                                    </select>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Блок UTM и сводка -->
+                    <div class="bg-gradient-to-br from-slate-900/90 to-slate-950 border border-cyan-500/30 rounded-2xl p-5 sm:p-6 shadow-xl">
+                        <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-3 mb-4">
+                            <div class="flex items-center gap-2">
+                                <i data-lucide="grid" class="w-4 h-4 text-cyan-400"></i>
+                                <h3 class="text-sm font-semibold text-white">Проекция UTM (Universal Transverse Mercator)</h3>
+                            </div>
+                            <button onclick="copyCoordResult()" class="px-3.5 py-2 rounded-xl bg-cyan-500 hover:bg-cyan-400 text-slate-950 font-semibold text-xs flex items-center justify-center gap-1.5 transition shadow-lg shadow-cyan-500/20">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                                <span>Скопировать результат</span>
+                            </button>
+                        </div>
+
+                        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+                                <div class="text-xs text-slate-400 mb-1">Зона UTM / Пояс</div>
+                                <div id="utm-zone" class="font-mono text-lg font-semibold text-cyan-400">43T</div>
+                            </div>
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+                                <div class="text-xs text-slate-400 mb-1">Восточное смещение (Easting)</div>
+                                <div id="utm-easting" class="font-mono text-lg font-semibold text-white">653 451.82 м</div>
+                            </div>
+                            <div class="bg-slate-950/80 border border-slate-800 rounded-xl p-3.5">
+                                <div class="text-xs text-slate-400 mb-1">Северное смещение (Northing)</div>
+                                <div id="utm-northing" class="font-mono text-lg font-semibold text-white">4 789 231.14 м</div>
+                            </div>
+                        </div>
+
+                        <div class="mt-3 bg-slate-950/60 border border-slate-800/80 rounded-xl px-4 py-2.5 flex items-center justify-between">
+                            <span class="text-xs text-slate-400">Строка для отчета:</span>
+                            <code id="coord-summary-str" class="text-xs font-mono text-emerald-300 truncate ml-2">43°14'20.22"N 76°53'22.95"E</code>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- РАЗДЕЛ 2: ГЕОДЕЗИЧЕСКИЙ КАЛЬКУЛЯТОР (ПГЗ И ОГЗ)                       -->
+        <!-- ===================================================================== -->
+        <section id="section-geodesy" class="hidden panel-fade space-y-6">
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-800/80 pb-4">
+                <div>
+                    <h2 class="text-xl sm:text-2xl font-bold text-white flex items-center gap-2.5">
+                        <span class="w-2 h-6 rounded-full bg-emerald-400"></span>
+                        Геодезический калькулятор на плоскости
+                    </h2>
+                    <p class="text-sm text-slate-400 mt-1">Решение прямой (ПГЗ) и обратной (ОГЗ) геодезических задач в правой системе координат (X — Север, Y — Восток)</p>
+                </div>
+
+                <!-- Переключатель режима ПГЗ / ОГЗ -->
+                <div class="inline-flex p-1 bg-slate-900 border border-slate-800 rounded-xl">
+                    <button onclick="setGeodesyMode('pgz')" id="btn-mode-pgz" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-cyan-500 text-slate-950 transition">
+                        Прямая задача (ПГЗ)
+                    </button>
+                    <button onclick="setGeodesyMode('ogz')" id="btn-mode-ogz" class="px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition">
+                        Обратная задача (ОГЗ)
+                    </button>
+                </div>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Левая колонка: Ввод данных и результаты -->
+                <div class="lg:col-span-6 space-y-5">
+                    <!-- Исходная точка A (общая для ПГЗ и ОГЗ) -->
+                    <div class="bg-slate-900/75 backdrop-blur-md border border-slate-800 rounded-2xl p-5 shadow-xl">
+                        <h3 class="text-sm font-semibold text-cyan-400 mb-3 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-cyan-400"></span>
+                            Исходная точка A (Станция)
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Координата X₁ (Север, м)</label>
+                                <input type="number" step="0.001" id="geo-x1" value="1000.000" oninput="solveGeodesy()"
+                                    class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 font-mono text-sm text-white outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Координата Y₁ (Восток, м)</label>
+                                <input type="number" step="0.001" id="geo-y1" value="500.000" oninput="solveGeodesy()"
+                                    class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-3.5 py-2.5 font-mono text-sm text-white outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Поля для ПГЗ -->
+                    <div id="pgz-inputs" class="bg-slate-900/75 backdrop-blur-md border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                        <h3 class="text-sm font-semibold text-emerald-400 flex items-center gap-2">
+                            <i data-lucide="arrow-up-right" class="w-4 h-4"></i>
+                            Параметры хода (Дирекционный угол α и расстояние d)
+                        </h3>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Горизонтальное проложение d (м)</label>
+                            <input type="number" step="0.001" min="0" id="pgz-d" value="145.600" oninput="solveGeodesy()"
+                                class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 font-mono text-sm text-white outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs text-slate-400 mb-1">Дирекционный угол α (Градусы, Минуты, Секунды)</label>
+                            <div class="grid grid-cols-3 gap-2.5">
+                                <div class="relative">
+                                    <input type="number" id="pgz-deg" min="0" max="359" value="48" oninput="solveGeodesy()" class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm text-white outline-none">
+                                    <span class="absolute right-3 top-2.5 text-xs text-slate-500">°</span>
+                                </div>
+                                <div class="relative">
+                                    <input type="number" id="pgz-min" min="0" max="59" value="25" oninput="solveGeodesy()" class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm text-white outline-none">
+                                    <span class="absolute right-3 top-2.5 text-xs text-slate-500">'</span>
+                                </div>
+                                <div class="relative">
+                                    <input type="number" step="0.1" id="pgz-sec" min="0" max="59.9" value="12" oninput="solveGeodesy()" class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm text-white outline-none">
+                                    <span class="absolute right-3 top-2.5 text-xs text-slate-500">"</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Поля для ОГЗ (скрыты по умолчанию) -->
+                    <div id="ogz-inputs" class="hidden bg-slate-900/75 backdrop-blur-md border border-slate-800 rounded-2xl p-5 shadow-xl space-y-4">
+                        <h3 class="text-sm font-semibold text-emerald-400 flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400"></span>
+                            Определяемая точка B (Пикет)
+                        </h3>
+                        <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Координата X₂ (Север, м)</label>
+                                <input type="number" step="0.001" id="ogz-x2" value="1096.628" oninput="solveGeodesy()"
+                                    class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 font-mono text-sm text-white outline-none">
+                            </div>
+                            <div>
+                                <label class="block text-xs text-slate-400 mb-1">Координата Y₂ (Восток, м)</label>
+                                <input type="number" step="0.001" id="ogz-y2" value="608.912" oninput="solveGeodesy()"
+                                    class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 font-mono text-sm text-white outline-none">
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Блок результатов расчетов -->
+                    <div class="bg-gradient-to-br from-slate-900 to-slate-950 border border-emerald-500/30 rounded-2xl p-5 shadow-xl">
+                        <div class="flex items-center justify-between mb-3">
+                            <span class="text-xs font-mono uppercase tracking-wider text-emerald-400">Результаты вычислений</span>
+                            <button onclick="copyGeodesyResult()" class="text-xs text-cyan-400 hover:text-cyan-300 flex items-center gap-1 font-medium">
+                                <i data-lucide="copy" class="w-3.5 h-3.5"></i> Копировать
+                            </button>
+                        </div>
+
+                        <div id="geo-results-grid" class="grid grid-cols-2 gap-3">
+                            <!-- Заполняется динамически через JS -->
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Правая колонка: Живая векторная SVG-схема -->
+                <div class="lg:col-span-6 bg-slate-900/75 backdrop-blur-md border border-slate-800 rounded-2xl p-5 shadow-xl flex flex-col">
+                    <div class="flex items-center justify-between mb-3">
+                        <span class="text-sm font-semibold text-white flex items-center gap-2">
+                            <i data-lucide="navigation" class="w-4 h-4 text-cyan-400"></i>
+                            Схема ориентирования линии A → B
+                        </span>
+                        <span id="quadrant-badge" class="text-xs font-mono px-2.5 py-1 rounded-md bg-slate-800 text-cyan-300 border border-slate-700">
+                            I четверть (СВ)
+                        </span>
+                    </div>
+
+                    <!-- Адаптивный SVG-холст -->
+                    <div class="relative flex-grow min-h-[320px] sm:min-h-[380px] bg-slate-950 rounded-xl border border-slate-800/90 overflow-hidden flex items-center justify-center">
+                        <svg id="geodesy-svg" viewBox="0 0 400 400" class="w-full h-full max-h-[420px]">
+                            <defs>
+                                <!-- Сетка координат -->
+                                <pattern id="geoGrid" width="25" height="25" patternUnits="userSpaceOnUse">
+                                    <path d="M 25 0 L 0 0 0 25" fill="none" stroke="#1e293b" stroke-width="0.7"/>
+                                </pattern>
+                                <!-- Наконечник стрелки вектора -->
+                                <marker id="arrowB" markerWidth="10" markerHeight="10" refX="8" refY="3" orient="auto" markerUnits="strokeWidth">
+                                    <path d="M0,0 L0,6 L9,3 z" fill="#10b981" />
+                                </marker>
+                                <!-- Наконечник оси Севера -->
+                                <marker id="arrowNorth" markerWidth="8" markerHeight="8" refX="6" refY="3" orient="auto" markerUnits="strokeWidth">
+                                    <path d="M0,0 L0,6 L7,3 z" fill="#38bdf8" />
+                                </marker>
+                            </defs>
+
+                            <!-- Фон сетки -->
+                            <rect width="400" height="400" fill="url(#geoGrid)" />
+
+                            <!-- Оси координат через центр (200, 200) -->
+                            <!-- Ось Y (Восток) -->
+                            <line x1="20" y1="200" x2="380" y2="200" stroke="#334155" stroke-width="1.2" stroke-dasharray="4 4" />
+                            <text x="368" y="192" fill="#64748b" font-size="11" font-family="JetBrains Mono">+Y (В)</text>
+
+                            <!-- Ось X (Север) -->
+                            <line x1="200" y1="380" x2="200" y2="25" stroke="#38bdf8" stroke-width="1.5" marker-end="url(#arrowNorth)" />
+                            <text x="208" y="34" fill="#38bdf8" font-size="12" font-weight="bold" font-family="JetBrains Mono">+X (С)</text>
+
+                            <!-- Проекции ΔX и ΔY -->
+                            <line id="svg-proj-x" x1="200" y1="200" x2="200" y2="100" stroke="#64748b" stroke-width="1" stroke-dasharray="3 3" />
+                            <line id="svg-proj-y" x1="200" y1="100" x2="300" y2="100" stroke="#64748b" stroke-width="1" stroke-dasharray="3 3" />
+
+                            <!-- Дуга дирекционного угла α -->
+                            <path id="svg-angle-arc" d="" fill="rgba(34, 211, 238, 0.15)" stroke="#22d3ee" stroke-width="1.8" />
+                            <text id="svg-angle-label" x="225" y="165" fill="#22d3ee" font-size="12" font-family="JetBrains Mono">α</text>
+
+                            <!-- Вектор A -> B -->
+                            <line id="svg-vector" x1="200" y1="200" x2="300" y2="100" stroke="#10b981" stroke-width="2.5" marker-end="url(#arrowB)" />
+
+                            <!-- Точка A (центр) -->
+                            <circle cx="200" cy="200" r="5" fill="#060a14" stroke="#38bdf8" stroke-width="2.5" />
+                            <text x="176" y="218" fill="#e2e8f0" font-size="12" font-weight="bold" font-family="JetBrains Mono">A</text>
+
+                            <!-- Точка B -->
+                            <circle id="svg-point-b" cx="300" cy="100" r="5" fill="#10b981" stroke="#060a14" stroke-width="1.5" />
+                            <text id="svg-label-b" x="308" y="95" fill="#10b981" font-size="12" font-weight="bold" font-family="JetBrains Mono">B</text>
+                        </svg>
+                    </div>
+
+                    <div class="mt-3 flex flex-wrap items-center justify-between gap-2 text-xs text-slate-400">
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-sky-400 inline-block"></span> Ось X (Север, 0°)</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-cyan-400 inline-block"></span> Дирекционный угол α</span>
+                        <span class="flex items-center gap-1.5"><span class="w-2.5 h-0.5 bg-emerald-400 inline-block"></span> Линия хода d</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- РАЗДЕЛ 3: ИНТЕРАКТИВНАЯ СХЕМА МАСШТАБОВ И НОМЕНКЛАТУРЫ КАРТ            -->
+        <!-- ===================================================================== -->
+        <section id="section-scales" class="hidden panel-fade space-y-6">
+            <div class="border-b border-slate-800/80 pb-4">
+                <h2 class="text-xl sm:text-2xl font-bold text-white flex items-center gap-2.5">
+                    <span class="w-2 h-6 rounded-full bg-cyan-400"></span>
+                    Калькулятор масштабов и точность планов
+                </h2>
+                <p class="text-sm text-slate-400 mt-1">Расчет расстояния на местности по отрезку на карте и определение предельной графической точности масштаба (0.1 мм)</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Калькулятор -->
+                <div class="lg:col-span-5 bg-slate-900/75 backdrop-blur-md border border-slate-800 rounded-2xl p-6 shadow-xl space-y-5">
+                    <div>
+                        <label for="scale-select" class="block text-xs font-medium text-slate-300 mb-2">
+                            Выберите масштаб топографического плана / карты
+                        </label>
+                        <select id="scale-select" onchange="calculateScale()"
+                            class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-4 py-3 font-mono text-base text-white outline-none">
+                            <option value="500">1 : 500 (Крупномасштабный генплан)</option>
+                            <option value="1000">1 : 1 000 (Инженерные изыскания)</option>
+                            <option value="2000" selected>1 : 2 000 (Топоплан поселений)</option>
+                            <option value="5000">1 : 5 000 (Базовый топоплан)</option>
+                            <option value="10000">1 : 10 000 (Топографическая карта)</option>
+                            <option value="25000">1 : 25 000 (Топографическая карта)</option>
+                            <option value="50000">1 : 50 000 (Топографическая карта)</option>
+                            <option value="100000">1 : 100 000 (Обзорно-топографическая)</option>
+                            <option value="200000">1 : 200 000 (Обзорно-топографическая)</option>
+                            <option value="500000">1 : 500 000 (Обзорная карта)</option>
+                            <option value="1000000">1 : 1 000 000 (Международная миллионка)</option>
+                        </select>
+                    </div>
+
+                    <div>
+                        <label for="map-cm" class="block text-xs font-medium text-slate-300 mb-2">
+                            Отрезок на карте / плане (см)
+                        </label>
+                        <div class="relative">
+                            <input type="number" step="0.01" min="0" id="map-cm" value="4.5" oninput="calculateScale()"
+                                class="w-full bg-slate-950 border border-slate-700 focus:border-cyan-400 rounded-xl px-4 py-3 font-mono text-lg text-white outline-none">
+                            <span class="absolute right-4 top-3.5 text-sm font-mono text-slate-400">см</span>
+                        </div>
+                        <!-- Быстрые кнопки отрезков -->
+                        <div class="flex gap-2 mt-2.5">
+                            <button onclick="setMapCm(1)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300">1 см</button>
+                            <button onclick="setMapCm(2.5)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300">2.5 см</button>
+                            <button onclick="setMapCm(5)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300">5 см</button>
+                            <button onclick="setMapCm(10)" class="px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-xs font-mono text-slate-300">10 см</button>
+                        </div>
+                    </div>
+
+                    <!-- Карточка результата -->
+                    <div class="bg-gradient-to-br from-cyan-950/40 to-slate-950 border border-cyan-500/30 rounded-xl p-4 space-y-3">
+                        <div>
+                            <div class="text-xs text-slate-400">Расстояние на местности:</div>
+                            <div id="scale-real-dist" class="text-2xl font-mono font-bold text-emerald-400 mt-0.5">90.00 м</div>
+                            <div id="scale-real-km" class="text-xs font-mono text-slate-400">0.0900 км</div>
+                        </div>
+                        <div class="pt-3 border-t border-slate-800/80 grid grid-cols-2 gap-2 text-xs">
+                            <div>
+                                <span class="text-slate-500 block">В 1 см на карте:</span>
+                                <span id="scale-in-1cm" class="font-mono text-cyan-300 font-semibold">20 м</span>
+                            </div>
+                            <div>
+                                <span class="text-slate-500 block">Точность масштаба (0.1 мм):</span>
+                                <span id="scale-accuracy" class="font-mono text-amber-300 font-semibold">0.20 м</span>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Справочная таблица масштабного ряда и номенклатуры -->
+                <div class="lg:col-span-7 bg-slate-900/75 backdrop-blur-md border border-slate-800 rounded-2xl p-6 shadow-xl overflow-hidden flex flex-col">
+                    <div class="flex items-center justify-between mb-4">
+                        <h3 class="text-sm font-semibold text-white flex items-center gap-2">
+                            <i data-lucide="layers" class="w-4 h-4 text-emerald-400"></i>
+                            Стандартный масштабный ряд и разграфка листов (ГОСТ / ГКИНП)
+                        </h3>
+                    </div>
+
+                    <div class="overflow-x-auto">
+                        <table class="w-full text-left border-collapse">
+                            <thead>
+                                <tr class="border-b border-slate-800 text-xs font-mono text-slate-400">
+                                    <th class="py-2.5 px-3">Масштаб</th>
+                                    <th class="py-2.5 px-3">В 1 см</th>
+                                    <th class="py-2.5 px-3">Точность (0.1 мм)</th>
+                                    <th class="py-2.5 px-3">Пример номенклатуры</th>
+                                    <th class="py-2.5 px-3">Размер рамки (ΔB × ΔL)</th>
+                                </tr>
+                            </thead>
+                            <tbody id="scale-table-body" class="divide-y divide-slate-800/60 text-xs sm:text-sm font-mono">
+                                <!-- Заполняется динамически -->
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- ===================================================================== -->
+        <!-- РАЗДЕЛ 4: AI-ПОМОЩНИК ДЛЯ ПОЯСНИТЕЛЬНЫХ ЗАПИСОК                       -->
+        <!-- ===================================================================== -->
+        <section id="section-report" class="hidden panel-fade space-y-6">
+            <div class="border-b border-slate-800/80 pb-4">
+                <h2 class="text-xl sm:text-2xl font-bold text-white flex items-center gap-2.5">
+                    <span class="w-2 h-6 rounded-full bg-emerald-400"></span>
+                    AI-генератор пояснительной записки
+                </h2>
+                <p class="text-sm text-slate-400 mt-1">Автоматическое формирование официального раздела «Пояснительная записка к топографо-геодезическим работам» по нормативам СП 47.13330</p>
+            </div>
+
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Форма параметров объекта -->
+                <div class="lg:col-span-5 bg-slate-900/75 backdrop-blur-md border border-slate-800 rounded-2xl p-6 shadow-xl space-y-4">
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1.5">Наименование объекта / проекта</label>
+                        <input type="text" id="rep-project" value="Строительство жилого комплекса «Алатау Парк» (I очередь)" oninput="generateReport()"
+                            class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1.5">Местоположение участка</label>
+                        <input type="text" id="rep-location" value="Республика Казахстан, г. Алматы, Бостандыкский район" oninput="generateReport()"
+                            class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1.5">Система координат</label>
+                            <select id="rep-cs" onchange="generateReport()"
+                                class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+                                <option value="МСК (Местная система координат)">МСК (Местная)</option>
+                                <option value="WGS-84 / UTM Zone 43N">WGS-84 / UTM</option>
+                                <option value="СК-42 (Система координат 1942 г.)">СК-42</option>
+                                <option value="ГСК-2011">ГСК-2011</option>
+                            </select>
+                        </div>
+
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1.5">Система высот</label>
+                            <select id="rep-height" onchange="generateReport()"
+                                class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2.5 text-sm text-white outline-none">
+                                <option value="Балтийская 1977 г.">Балтийская 1977 г.</option>
+                                <option value="Условная система высот">Условная</option>
+                                <option value="EGM2008 (Геоид)">EGM2008</option>
+                            </select>
+                        </div>
+                    </div>
+
+                    <div>
+                        <label class="block text-xs font-medium text-slate-300 mb-1.5">Применяемое оборудование</label>
+                        <select id="rep-equip" onchange="generateReport()"
+                            class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3.5 py-2.5 text-sm text-white outline-none">
+                            <option value="спутниковая геодезическая аппаратура Leica GS18 T (режим RTK) и электронный тахеометр Leica TS07 (2&quot;)">GNSS Leica GS18 T (RTK) + Тахеометр Leica TS07</option>
+                            <option value="электронный тахеометр Trimble S5 (1&quot;) и цифровой нивелир Trimble DiNi 0.3">Тахеометр Trimble S5 + Нивелир Trimble DiNi</option>
+                            <option value="GNSS-приемник South Galaxy G7 и БПЛА DJI Matrice 350 RTK с лидаром Zenmuse L2">GNSS South Galaxy G7 + БПЛА Лидар DJI L2</option>
+                        </select>
+                    </div>
+
+                    <div class="grid grid-cols-3 gap-3">
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1.5">Масштаб съемки</label>
+                            <select id="rep-scale" onchange="generateReport()"
+                                class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm text-white outline-none">
+                                <option value="1:500" selected>1:500</option>
+                                <option value="1:1000">1:1000</option>
+                                <option value="1:2000">1:2000</option>
+                            </select>
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1.5">Площадь (га)</label>
+                            <input type="number" step="0.1" id="rep-area" value="4.8" oninput="generateReport()"
+                                class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm text-white outline-none">
+                        </div>
+                        <div>
+                            <label class="block text-xs font-medium text-slate-300 mb-1.5">Пикетов (шт.)</label>
+                            <input type="number" id="rep-points" value="640" oninput="generateReport()"
+                                class="w-full bg-slate-950 border border-slate-700 focus:border-emerald-400 rounded-xl px-3 py-2.5 font-mono text-sm text-white outline-none">
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Предпросмотр сгенерированного текста -->
+                <div class="lg:col-span-7 bg-slate-900/75 backdrop-blur-md border border-slate-800 rounded-2xl p-6 shadow-xl flex flex-col">
+                    <div class="flex flex-wrap items-center justify-between gap-3 mb-4">
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                            <h3 class="text-sm font-semibold text-white">Сформированный текст технического отчета</h3>
+                        </div>
+                        <button onclick="copyReportText()" class="px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-slate-950 font-semibold text-xs flex items-center gap-1.5 transition shadow-lg shadow-emerald-500/20">
+                            <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                            <span>Скопировать текст записки</span>
+                        </button>
+                    </div>
+
+                    <textarea id="report-output" readonly
+                        class="w-full flex-grow min-h-[340px] bg-slate-950/90 border border-slate-800 rounded-xl p-4 sm:p-5 text-sm text-slate-200 leading-relaxed font-sans resize-none focus:outline-none focus:border-emerald-500/50"></textarea>
+
+                    <div class="mt-3 flex items-center justify-between text-xs text-slate-500">
+                        <span>Стандарт оформления: ГОСТ Р 21.101 / СП 47.13330.2016</span>
+                        <span id="report-char-count">0 символов</span>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- Футер -->
+    <footer class="border-t border-slate-800/80 bg-slate-950/80 py-5 mt-auto">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-slate-500">
+            <div class="flex items-center gap-2">
+                <i data-lucide="compass" class="w-4 h-4 text-cyan-500"></i>
+                <span>GeoAI Lab — Инженерно-геодезическая вычислительная среда</span>
+            </div>
+            <div class="font-mono text-slate-400">
+                Эллипсоид WGS-84 • Правая геодезическая система координат (X↑, Y→)
+            </div>
+        </div>
+    </footer>
+
+    <!-- ===================================================================== -->
+    <!-- ЛОГИКА И МАТЕМАТИЧЕСКИЕ АЛГОРИТМЫ                                     -->
+    <!-- ===================================================================== -->
+    <script>
+        // Инициализация иконок Lucide
+        lucide.createIcons();
+
+        // Утилита для показа всплывающего уведомления (вместо alert)
+        let toastTimeout;
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            const msgEl = document.getElementById('toast-message');
+            msgEl.textContent = message;
+            toast.classList.remove('translate-y-20', 'opacity-0');
+            clearTimeout(toastTimeout);
+            toastTimeout = setTimeout(() => {
+                toast.classList.add('translate-y-20', 'opacity-0');
+            }, 2800);
+        }
+
+        // Утилита копирования текста в буфер обмена (надежный метод для iframe)
+        function copyToClipboard(text, successMsg = 'Скопировано в буфер обмена') {
+            const textarea = document.createElement('textarea');
+            textarea.value = text;
+            textarea.style.position = 'fixed';
+            textarea.style.opacity = '0';
+            document.body.appendChild(textarea);
+            textarea.select();
+            try {
+                document.execCommand('copy');
+                showToast(successMsg);
+            } catch (err) {
+                showToast('Не удалось скопировать текст');
+            }
+            document.body.removeChild(textarea);
+        }
+
+        // Переключение вкладок навигации
+        function switchTab(tabId) {
+            const tabs = ['coords', 'geodesy', 'scales', 'report'];
+            tabs.forEach(t => {
+                const btn = document.getElementById(`tab-${t}`);
+                const sec = document.getElementById(`section-${t}`);
+                if (t === tabId) {
+                    btn.classList.add('active');
+                    sec.classList.remove('hidden');
+                } else {
+                    btn.classList.remove('active');
+                    sec.classList.add('hidden');
+                }
+            });
+        }
+
+        // =====================================================================
+        // 1. МОДУЛЬ КОНВЕРТЕРА КООРДИНАТ (DD ↔ DMS & UTM)
+        // =====================================================================
+
+        function applyPreset(lat, lon, label) {
+            document.getElementById('dd-lat').value = lat;
+            document.getElementById('dd-lon').value = lon;
+            document.getElementById('preset-label').textContent = label;
+            convertFromDD();
+            showToast(`Загружены координаты: ${label}`);
+        }
+
+        function ddToDmsObj(dd) {
+            const abs = Math.abs(dd);
+            let d = Math.floor(abs);
+            const minFloat = (abs - d) * 60;
+            let m = Math.floor(minFloat);
+            let s = Number(((minFloat - m) * 60).toFixed(2));
+            if (s >= 60) { s = 0; m += 1; }
+            if (m >= 60) { m = 0; d += 1; }
+            return { d, m, s };
+        }
+
+        // Точный перевод WGS-84 (широта/долгота) в координаты проекции UTM
+        function latLonToUTM(lat, lon) {
+            // Ограничения проекции UTM
+            if (lat < -80 || lat > 84) {
+                return { zoneStr: 'Вне UTM', easting: '—', northing: '—' };
+            }
+
+            const a = 6378137.0; // Большая полуось WGS-84
+            const f = 1 / 298.257223563; // Сжатие
+            const k0 = 0.9996; // Масштабный коэффициент на осевом меридиане
+            const e2 = 2 * f - f * f;
+            const ep2 = e2 / (1 - e2);
+
+            // Номер зоны UTM (1..60)
+            let zoneNumber = Math.floor((lon + 180) / 6) + 1;
+            // Исключения для Норвегии и Шпицбергена
+            if (lat >= 56.0 && lat < 64.0 && lon >= 3.0 && lon < 12.0) zoneNumber = 32;
+            if (lat >= 72.0 && lat < 84.0) {
+                if (lon >= 0.0 && lon < 9.0) zoneNumber = 31;
+                else if (lon >= 9.0 && lon < 21.0) zoneNumber = 33;
+                else if (lon >= 21.0 && lon < 33.0) zoneNumber = 35;
+                else if (lon >= 33.0 && lon < 42.0) zoneNumber = 37;
+            }
+
+            // Буква широтного пояса MGRS/UTM
+            const letters = "CDEFGHJKLMNPQRSTUVWXX";
+            const letterIndex = Math.floor((lat + 80) / 8);
+            const zoneLetter = letters[letterIndex] || 'Z';
+
+            const latRad = lat * Math.PI / 180;
+            const lonRad = lon * Math.PI / 180;
+            const lonOrigin = (zoneNumber - 1) * 6 - 180 + 3; // Осевой меридиан зоны
+            const lonOriginRad = lonOrigin * Math.PI / 180;
+
+            const N = a / Math.sqrt(1 - e2 * Math.sin(latRad) * Math.sin(latRad));
+            const T = Math.tan(latRad) * Math.tan(latRad);
+            const C = ep2 * Math.cos(latRad) * Math.cos(latRad);
+            const A = Math.cos(latRad) * (lonRad - lonOriginRad);
+
+            // Длина дуги меридиана от экватора
+            const M = a * (
+                (1 - e2 / 4 - 3 * e2 * e2 / 64 - 5 * Math.pow(e2, 3) / 256) * latRad
+                - (3 * e2 / 8 + 3 * e2 * e2 / 32 + 45 * Math.pow(e2, 3) / 1024) * Math.sin(2 * latRad)
+                + (15 * e2 * e2 / 256 + 45 * Math.pow(e2, 3) / 1024) * Math.sin(4 * latRad)
+                - (35 * Math.pow(e2, 3) / 3072) * Math.sin(6 * latRad)
+            );
+
+            const easting = k0 * N * (
+                A + (1 - T + C) * Math.pow(A, 3) / 6
+                + (5 - 18 * T + T * T + 72 * C - 58 * ep2) * Math.pow(A, 5) / 120
+            ) + 500000.0;
+
+            let northing = k0 * (
+                M + N * Math.tan(latRad) * (
+                    A * A / 2
+                    + (5 - T + 9 * C + 4 * C * C) * Math.pow(A, 4) / 24
+                    + (61 - 58 * T + T * T + 600 * C - 330 * ep2) * Math.pow(A, 6) / 720
+                )
+            );
+
+            if (lat < 0) northing += 10000000.0;
+
+            const formatNum = (num) => num.toFixed(2).replace(/\B(?=(\d{3})+(?!\d))/g, ' ') + ' м';
+
+            return {
+                zoneStr: `${zoneNumber}${zoneLetter}`,
+                easting: formatNum(easting),
+                northing: formatNum(northing)
+            };
+        }
+
+        function convertFromDD() {
+            let lat = parseFloat(document.getElementById('dd-lat').value);
+            let lon = parseFloat(document.getElementById('dd-lon').value);
+
+            if (isNaN(lat)) lat = 0;
+            if (isNaN(lon)) lon = 0;
+
+            // Ограничение диапазонов
+            lat = Math.max(-90, Math.min(90, lat));
+            lon = Math.max(-180, Math.min(180, lon));
+
+            const latDms = ddToDmsObj(lat);
+            const lonDms = ddToDmsObj(lon);
+
+            document.getElementById('dms-lat-d').value = latDms.d;
+            document.getElementById('dms-lat-m').value = latDms.m;
+            document.getElementById('dms-lat-s').value = latDms.s;
+            document.getElementById('dms-lat-dir').value = lat >= 0 ? 'N' : 'S';
+
+            document.getElementById('dms-lon-d').value = lonDms.d;
+            document.getElementById('dms-lon-m').value = lonDms.m;
+            document.getElementById('dms-lon-s').value = lonDms.s;
+            document.getElementById('dms-lon-dir').value = lon >= 0 ? 'E' : 'W';
+
+            updateUTMAndSummary(lat, lon, latDms, lonDms);
+        }
+
+        function convertFromDMS() {
+            const latD = Math.abs(parseFloat(document.getElementById('dms-lat-d').value) || 0);
+            const latM = Math.abs(parseFloat(document.getElementById('dms-lat-m').value) || 0);
+            const latS = Math.abs(parseFloat(document.getElementById('dms-lat-s').value) || 0);
+            const latDir = document.getElementById('dms-lat-dir').value;
+
+            const lonD = Math.abs(parseFloat(document.getElementById('dms-lon-d').value) || 0);
+            const lonM = Math.abs(parseFloat(document.getElementById('dms-lon-m').value) || 0);
+            const lonS = Math.abs(parseFloat(document.getElementById('dms-lon-s').value) || 0);
+            const lonDir = document.getElementById('dms-lon-dir').value;
+
+            let lat = latD + latM / 60 + latS / 3600;
+            if (latDir === 'S') lat = -lat;
+            lat = Math.max(-90, Math.min(90, lat));
+
+            let lon = lonD + lonM / 60 + lonS / 3600;
+            if (lonDir === 'W') lon = -lon;
+            lon = Math.max(-180, Math.min(180, lon));
+
+            document.getElementById('dd-lat').value = lat.toFixed(6);
+            document.getElementById('dd-lon').value = lon.toFixed(6);
+            document.getElementById('preset-label').textContent = 'Пользовательская точка';
+
+            updateUTMAndSummary(lat, lon, { d: latD, m: latM, s: latS }, { d: lonD, m: lonM, s: lonS });
+        }
+
+        function updateUTMAndSummary(lat, lon, latDms, lonDms) {
+            const utm = latLonToUTM(lat, lon);
+            document.getElementById('utm-zone').textContent = utm.zoneStr;
+            document.getElementById('utm-easting').textContent = utm.easting;
+            document.getElementById('utm-northing').textContent = utm.northing;
+
+            const latDir = lat >= 0 ? 'N' : 'S';
+            const lonDir = lon >= 0 ? 'E' : 'W';
+            const summary = `${latDms.d}°${String(latDms.m).padStart(2,'0')}'${latDms.s.toFixed(2)}"${latDir}  ${lonDms.d}°${String(lonDms.m).padStart(2,'0')}'${lonDms.s.toFixed(2)}"${lonDir}`;
+            document.getElementById('coord-summary-str').textContent = summary;
+        }
+
+        function copyCoordResult() {
+            const ddLat = document.getElementById('dd-lat').value;
+            const ddLon = document.getElementById('dd-lon').value;
+            const dmsStr = document.getElementById('coord-summary-str').textContent;
+            const zone = document.getElementById('utm-zone').textContent;
+            const east = document.getElementById('utm-easting').textContent;
+            const north = document.getElementById('utm-northing').textContent;
+
+            const text = `Координаты (WGS-84):\nDD: ${ddLat}, ${ddLon}\nDMS: ${dmsStr}\nUTM (${zone}): E ${east}, N ${north}`;
+            copyToClipboard(text, 'Координаты DD, DMS и UTM скопированы');
+        }
+
+        // =====================================================================
+        // 2. МОДУЛЬ ПРЯМОЙ И ОБРАТНОЙ ГЕОДЕЗИЧЕСКИХ ЗАДАЧ (ПГЗ / ОГЗ)
+        // =====================================================================
+        let geodesyMode = 'pgz';
+        let lastGeodesyText = '';
+
+        function setGeodesyMode(mode) {
+            geodesyMode = mode;
+            const btnPgz = document.getElementById('btn-mode-pgz');
+            const btnOgz = document.getElementById('btn-mode-ogz');
+            const pgzInputs = document.getElementById('pgz-inputs');
+            const ogzInputs = document.getElementById('ogz-inputs');
+
+            if (mode === 'pgz') {
+                btnPgz.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-cyan-500 text-slate-950 transition';
+                btnOgz.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition';
+                pgzInputs.classList.remove('hidden');
+                ogzInputs.classList.add('hidden');
+            } else {
+                btnOgz.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold bg-emerald-500 text-slate-950 transition';
+                btnPgz.className = 'px-4 py-2 rounded-lg text-xs sm:text-sm font-semibold text-slate-300 hover:text-white transition';
+                ogzInputs.classList.remove('hidden');
+                pgzInputs.classList.add('hidden');
+            }
+            solveGeodesy();
+        }
+
+        function formatDegToDMSString(deg) {
+            // Нормализация угла в диапазон [0, 360)
+            let norm = ((deg % 360) + 360) % 360;
+            let d = Math.floor(norm);
+            let minFloat = (norm - d) * 60;
+            let m = Math.floor(minFloat);
+            let s = Number(((minFloat - m) * 60).toFixed(1));
+            if (s >= 60) { s = 0; m += 1; }
+            if (m >= 60) { m = 0; d = (d + 1) % 360; }
+            return `${d}° ${String(m).padStart(2, '0')}' ${s.toFixed(1)}"`;
+        }
+
+        function getRumbInfo(alphaDeg) {
+            const a = ((alphaDeg % 360) + 360) % 360;
+            let quadrant = '';
+            let prefix = '';
+            let rumbDeg = 0;
+
+            if (a >= 0 && a < 90) {
+                quadrant = 'I четверть (СВ)';
+                prefix = 'СВ';
+                rumbDeg = a;
+            } else if (a >= 90 && a < 180) {
+                quadrant = 'II четверть (ЮВ)';
+                prefix = 'ЮВ';
+                rumbDeg = 180 - a;
+            } else if (a >= 180 && a < 270) {
+                quadrant = 'III четверть (ЮЗ)';
+                prefix = 'ЮЗ';
+                rumbDeg = a - 180;
+            } else {
+                quadrant = 'IV четверть (СЗ)';
+                prefix = 'СЗ';
+                rumbDeg = 360 - a;
+            }
+
+            return {
+                quadrant,
+                rumbStr: `${prefix}: ${formatDegToDMSString(rumbDeg)}`
+            };
+        }
+
+        function solveGeodesy() {
+            const x1 = parseFloat(document.getElementById('geo-x1').value) || 0;
+            const y1 = parseFloat(document.getElementById('geo-y1').value) || 0;
+            const resultsGrid = document.getElementById('geo-results-grid');
+
+            let d = 0, alphaDeg = 0, dx = 0, dy = 0, x2 = 0, y2 = 0;
+
+            if (geodesyMode === 'pgz') {
+                // Прямая геодезическая задача (ПГЗ)
+                d = Math.max(0, parseFloat(document.getElementById('pgz-d').value) || 0);
+                const deg = parseFloat(document.getElementById('pgz-deg').value) || 0;
+                const min = parseFloat(document.getElementById('pgz-min').value) || 0;
+                const sec = parseFloat(document.getElementById('pgz-sec').value) || 0;
+
+                alphaDeg = ((deg + min / 60 + sec / 3600) % 360 + 360) % 360;
+                const alphaRad = alphaDeg * Math.PI / 180;
+
+                // В геодезии: ΔX = d * cos(α), ΔY = d * sin(α)
+                dx = d * Math.cos(alphaRad);
+                dy = d * Math.sin(alphaRad);
+                x2 = x1 + dx;
+                y2 = y1 + dy;
+
+                const rumbInfo = getRumbInfo(alphaDeg);
+
+                resultsGrid.innerHTML = `
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <div class="text-xs text-slate-400">Координата X₂ (Север)</div>
+                        <div class="font-mono text-base sm:text-lg font-bold text-emerald-400 mt-0.5">${x2.toFixed(3)} м</div>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <div class="text-xs text-slate-400">Координата Y₂ (Восток)</div>
+                        <div class="font-mono text-base sm:text-lg font-bold text-emerald-400 mt-0.5">${y2.toFixed(3)} м</div>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <div class="text-xs text-slate-400">Приращения ΔX / ΔY</div>
+                        <div class="font-mono text-xs sm:text-sm text-slate-200 mt-1">${dx >= 0 ? '+' : ''}${dx.toFixed(3)} / ${dy >= 0 ? '+' : ''}${dy.toFixed(3)} м</div>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <div class="text-xs text-slate-400">Румб линии r</div>
+                        <div class="font-mono text-xs sm:text-sm text-cyan-300 mt-1">${rumbInfo.rumbStr}</div>
+                    </div>
+                `;
+
+                lastGeodesyText = `Прямая геодезическая задача (ПГЗ):\nТочка A: X1=${x1.toFixed(3)} м, Y1=${y1.toFixed(3)} м\nДирекционный угол α = ${formatDegToDMSString(alphaDeg)}, d = ${d.toFixed(3)} м\nПриращения: ΔX=${dx.toFixed(3)} м, ΔY=${dy.toFixed(3)} м\nТочка B: X2=${x2.toFixed(3)} м, Y2=${y2.toFixed(3)} м`;
+
+            } else {
+                // Обратная геодезическая задача (ОГЗ)
+                x2 = parseFloat(document.getElementById('ogz-x2').value) || 0;
+                y2 = parseFloat(document.getElementById('ogz-y2').value) || 0;
+
+                dx = x2 - x1;
+                dy = y2 - y1;
+                d = Math.hypot(dx, dy);
+
+                // Точный расчет дирекционного угла во всех 4 четвертях через atan2(ΔY, ΔX)
+                let alphaRad = Math.atan2(dy, dx);
+                if (alphaRad < 0) alphaRad += 2 * Math.PI;
+                alphaDeg = alphaRad * 180 / Math.PI;
+
+                const rumbInfo = getRumbInfo(alphaDeg);
+
+                resultsGrid.innerHTML = `
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <div class="text-xs text-slate-400">Горизонтальное проложение d</div>
+                        <div class="font-mono text-base sm:text-lg font-bold text-emerald-400 mt-0.5">${d.toFixed(3)} м</div>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <div class="text-xs text-slate-400">Дирекционный угол α</div>
+                        <div class="font-mono text-base sm:text-lg font-bold text-cyan-400 mt-0.5">${formatDegToDMSString(alphaDeg)}</div>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <div class="text-xs text-slate-400">Румб линии r</div>
+                        <div class="font-mono text-xs sm:text-sm text-cyan-300 mt-1">${rumbInfo.rumbStr}</div>
+                    </div>
+                    <div class="bg-slate-950/90 border border-slate-800 rounded-xl p-3">
+                        <div class="text-xs text-slate-400">Приращения ΔX / ΔY</div>
+                        <div class="font-mono text-xs sm:text-sm text-slate-200 mt-1">${dx >= 0 ? '+' : ''}${dx.toFixed(3)} / ${dy >= 0 ? '+' : ''}${dy.toFixed(3)} м</div>
+                    </div>
+                `;
+
+                lastGeodesyText = `Обратная геодезическая задача (ОГЗ):\nТочка A: X1=${x1.toFixed(3)} м, Y1=${y1.toFixed(3)} м\nТочка B: X2=${x2.toFixed(3)} м, Y2=${y2.toFixed(3)} м\nРасстояние d = ${d.toFixed(3)} м\nДирекционный угол α = ${formatDegToDMSString(alphaDeg)} (${rumbInfo.rumbStr})`;
+            }
+
+            updateGeodesySVG(alphaDeg, d);
+        }
+
+        function updateGeodesySVG(alphaDeg, d) {
+            const rumbInfo = getRumbInfo(alphaDeg);
+            document.getElementById('quadrant-badge').textContent = rumbInfo.quadrant;
+
+            const cx = 200, cy = 200;
+            // Фиксированная визуальная длина вектора на схеме (если d > 0)
+            const radius = d > 0.0001 ? 130 : 0;
+            const alphaRad = alphaDeg * Math.PI / 180;
+
+            // В SVG: X вправо (+Y геодезический), Y вниз (-X геодезический)
+            const bx = cx + radius * Math.sin(alphaRad);
+            const by = cy - radius * Math.cos(alphaRad);
+
+            const vectorEl = document.getElementById('svg-vector');
+            const pointB = document.getElementById('svg-point-b');
+            const labelB = document.getElementById('svg-label-b');
+            const projX = document.getElementById('svg-proj-x');
+            const projY = document.getElementById('svg-proj-y');
+            const arcEl = document.getElementById('svg-angle-arc');
+            const angleLabel = document.getElementById('svg-angle-label');
+
+            vectorEl.setAttribute('x2', bx);
+            vectorEl.setAttribute('y2', by);
+
+            pointB.setAttribute('cx', bx);
+            pointB.setAttribute('cy', by);
+
+            // Позиционируем подпись B чтобы не залезала на линию
+            const offsetX = Math.sin(alphaRad) >= 0 ? 10 : -20;
+            const offsetY = Math.cos(alphaRad) >= 0 ? -8 : 16;
+            labelB.setAttribute('x', bx + offsetX);
+            labelB.setAttribute('y', by + offsetY);
+
+            // Проекции на оси
+            projX.setAttribute('x1', cx);
+            projX.setAttribute('y1', cy);
+            projX.setAttribute('x2', cx);
+            projX.setAttribute('y2', by);
+
+            projY.setAttribute('x1', cx);
+            projY.setAttribute('y1', by);
+            projY.setAttribute('x2', bx);
+            projY.setAttribute('y2', by);
+
+            // Отрисовка дуги дирекционного угла от оси Севера (200, 200-arcR) по часовой стрелке
+            if (radius > 0 && alphaDeg > 0.5) {
+                const arcR = 42;
+                const startX = cx;
+                const startY = cy - arcR;
+                const endX = cx + arcR * Math.sin(alphaRad);
+                const endY = cy - arcR * Math.cos(alphaRad);
+                const largeArcFlag = alphaDeg > 180 ? 1 : 0;
+
+                const dPath = `M ${cx} ${cy} L ${startX} ${startY} A ${arcR} ${arcR} 0 ${largeArcFlag} 1 ${endX} ${endY} Z`;
+                arcEl.setAttribute('d', dPath);
+
+                // Позиция текста α посередине дуги
+                const midRad = (alphaDeg / 2) * Math.PI / 180;
+                const textR = 56;
+                angleLabel.setAttribute('x', cx + textR * Math.sin(midRad) - 5);
+                angleLabel.setAttribute('y', cy - textR * Math.cos(midRad) + 4);
+                angleLabel.textContent = `α=${Math.round(alphaDeg)}°`;
+            } else {
+                arcEl.setAttribute('d', '');
+                angleLabel.textContent = '';
+            }
+        }
+
+        function copyGeodesyResult() {
+            copyToClipboard(lastGeodesyText, 'Результаты геодезической задачи скопированы');
+        }
+
+        // =====================================================================
+        // 3. МОДУЛЬ МАСШТАБОВ И ТОЧНОСТИ ПЛАНОВ
+        // =====================================================================
+        const scaleReferenceData = [
+            { scale: 500, label: '1 : 500', in1cm: '5 м', acc: '0.05 м', nom: 'K-43-12-Г-г-4-IV', frame: '7.5" × 11.25"' },
+            { scale: 1000, label: '1 : 1 000', in1cm: '10 м', acc: '0.10 м', nom: 'K-43-12-Г-г-4', frame: '15" × 22.5"' },
+            { scale: 2000, label: '1 : 2 000', in1cm: '20 м', acc: '0.20 м', nom: 'K-43-12-Г-г', frame: '30" × 45"' },
+            { scale: 5000, label: '1 : 5 000', in1cm: '50 м', acc: '0.50 м', nom: 'K-43-12-(64)', frame: '1\'15" × 1\'52.5"' },
+            { scale: 10000, label: '1 : 10 000', in1cm: '100 м', acc: '1.00 м', nom: 'K-43-12-Г-г-4', frame: '2\'30" × 3\'45"' },
+            { scale: 25000, label: '1 : 25 000', in1cm: '250 м', acc: '2.50 м', nom: 'K-43-12-Г-г', frame: '5\' × 7\'30"' },
+            { scale: 50000, label: '1 : 50 000', in1cm: '500 м', acc: '5.00 м', nom: 'K-43-12-Г', frame: '10\' × 15\'' },
+            { scale: 100000, label: '1 : 100 000', in1cm: '1 км', acc: '10.0 м', nom: 'K-43-12', frame: '20\' × 30\'' },
+            { scale: 1000000, label: '1 : 1 000 000', in1cm: '10 км', acc: '100 м', nom: 'K-43 (Алматы)', frame: '4° × 6°' }
+        ];
+
+        function renderScaleTable(selectedScale) {
+            const tbody = document.getElementById('scale-table-body');
+            tbody.innerHTML = scaleReferenceData.map(row => {
+                const isSelected = row.scale === selectedScale;
+                return `
+                    <tr onclick="selectScaleFromTable(${row.scale})" class="cursor-pointer transition ${isSelected ? 'bg-cyan-500/15 text-cyan-300' : 'hover:bg-slate-800/60 text-slate-300'}">
+                        <td class="py-2.5 px-3 font-semibold ${isSelected ? 'text-cyan-400' : 'text-white'}">${row.label}</td>
+                        <td class="py-2.5 px-3">${row.in1cm}</td>
+                        <td class="py-2.5 px-3 text-amber-300/90">${row.acc}</td>
+                        <td class="py-2.5 px-3 text-emerald-400/90">${row.nom}</td>
+                        <td class="py-2.5 px-3 text-slate-400">${row.frame}</td>
+                    </tr>
+                `;
+            }).join('');
+        }
+
+        function selectScaleFromTable(scaleVal) {
+            document.getElementById('scale-select').value = scaleVal;
+            calculateScale();
+        }
+
+        function setMapCm(val) {
+            document.getElementById('map-cm').value = val;
+            calculateScale();
+        }
+
+        function calculateScale() {
+            const scale = parseInt(document.getElementById('scale-select').value, 10) || 2000;
+            const cm = Math.max(0, parseFloat(document.getElementById('map-cm').value) || 0);
+
+            // Расстояние на местности в метрах: (см / 100) * знаменатель масштаба
+            const meters = (cm / 100) * scale;
+            const km = meters / 1000;
+
+            // В 1 см на карте (в метрах)
+            const metersIn1Cm = scale / 100;
+            // Предельная графическая точность масштаба (0.1 мм = 0.0001 м на карте)
+            const accuracyMeters = scale * 0.0001;
+
+            document.getElementById('scale-real-dist').textContent = `${meters.toLocaleString('ru-RU', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} м`;
+            document.getElementById('scale-real-km').textContent = `${km.toFixed(4)} км`;
+            document.getElementById('scale-in-1cm').textContent = metersIn1Cm >= 1000 ? `${(metersIn1Cm / 1000)} км` : `${metersIn1Cm} м`;
+            document.getElementById('scale-accuracy').textContent = `${accuracyMeters.toFixed(2)} м`;
+
+            renderScaleTable(scale);
+        }
+
+        // =====================================================================
+        // 4. МОДУЛЬ AI-ГЕНЕРАТОРА ПОЯСНИТЕЛЬНОЙ ЗАПИСКИ
+        // =====================================================================
+        function generateReport() {
+            const project = document.getElementById('rep-project').value.trim() || 'Не указано';
+            const location = document.getElementById('rep-location').value.trim() || 'Не указано';
+            const cs = document.getElementById('rep-cs').value;
+            const heightSys = document.getElementById('rep-height').value;
+            const equip = document.getElementById('rep-equip').value;
+            const scale = document.getElementById('rep-scale').value;
+            const area = document.getElementById('rep-area').value || '0';
+            const points = document.getElementById('rep-points').value || '0';
+
+            const currentYear = new Date().getFullYear();
+
+            const text = `ПОЯСНИТЕЛЬНАЯ ЗАПИСКА
+к техническому отчету по результатам инженерно-геодезических изысканий
+
+1. ОБЩИЕ СВЕДЕНИЯ
+Инженерно-геодезические изыскания выполнены в ${currentYear} году по объекту: «${project}».
+В административном отношении участок изысканий расположен по адресу: ${location}.
+Целью работ являлось создание актуального инженерно-топографического плана масштаба ${scale} с высотой сечения рельефа 0.5 м для разработки проектной документации.
+
+2. СИСТЕМА КООРДИНАТ И ВЫСОТ
+Плановая привязка и вычислительная обработка результатов полевых измерений выполнены в системе координат: ${cs}.
+Система высот — ${heightSys}.
+Исходными пунктами послужили пункты государственной геодезической сети (ГГС) и постоянно действующие базовые станции (ПДБС), прошедшие поверку в установленном порядке.
+
+3. МЕТОДИКА И ТЕХНИЧЕСКИЕ СРЕДСТВА ИЗМЕРЕНИЙ
+Полевые топографо-геодезические работы выполнены с применением современных высокоточных средств измерений: ${equip}.
+Общая площадь выполненной топографической съемки масштаба ${scale} составила ${area} га. В процессе тахеометрической и спутниковой съемки определены планово-высотные координаты ${points} характерных пикетных точек рельефа, контуров ситуации, зданий, сооружений и выходов подземных инженерных коммуникаций.
+
+4. ОЦЕНКА ТОЧНОСТИ И КОНТРОЛЬ КАЧЕСТВА
+Средние квадратические погрешности положения контуров и предметов местности с четкими очертаниями относительно ближайших точек съемочного обоснования не превышают 0.5 мм в масштабе плана, а погрешности определения высот пикетов — 1/4 принятой высоты сечения рельефа, что полностью соответствует требованиям СП 47.13330.2016 и действующим нормативным инструкциям.`;
+
+            const outputEl = document.getElementById('report-output');
+            outputEl.value = text;
+            document.getElementById('report-char-count').textContent = `${text.length} символов`;
+        }
+
+        function copyReportText() {
+            const text = document.getElementById('report-output').value;
+            copyToClipboard(text, 'Текст пояснительной записки скопирован');
+        }
+
+        // Инициализация всех модулей при загрузке страницы
+        window.addEventListener('DOMContentLoaded', () => {
+            convertFromDD();
+            solveGeodesy();
+            calculateScale();
+            generateReport();
+        });
+    </script>
+</body>
+</html>
